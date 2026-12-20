@@ -1,0 +1,228 @@
+[
+  {
+    "id": "backlog",
+    "title": "Backlog"
+  },
+  {
+    "id": "paused",
+    "title": "На паузе"
+  },
+  {
+    "id": "requirements",
+    "title": "Requirements",
+    "steps": [
+      {
+        "id": "clarify",
+        "title": "Уточнение"
+      },
+      {
+        "id": "design",
+        "title": "Макет"
+      },
+      {
+        "id": "design-review",
+        "title": "Ревью макета"
+      },
+      {
+        "id": "story-map",
+        "title": "Карта историй"
+      },
+      {
+        "id": "req-review",
+        "title": "Ревью требований"
+      }
+    ],
+    "routeSteps": [
+      {
+        "id": "clarify",
+        "title": "Уточнение"
+      },
+      {
+        "id": "arch",
+        "title": "Архитектура эпика"
+      },
+      {
+        "id": "design",
+        "title": "Макет"
+      },
+      {
+        "id": "design-review",
+        "title": "Ревью макета"
+      },
+      {
+        "id": "story-map",
+        "title": "Карта историй"
+      },
+      {
+        "id": "arch-review",
+        "title": "Ревью архитектуры"
+      },
+      {
+        "id": "req-review",
+        "title": "Ревью требований"
+      }
+    ]
+  },
+  {
+    "id": "architecture",
+    "title": "Architecture",
+    "hint": "архитектура эпика — первая задача эпика",
+    "steps": [
+      {
+        "id": "arch",
+        "title": "Архитектура эпика"
+      },
+      {
+        "id": "arch-review",
+        "title": "Ревью архитектуры"
+      }
+    ]
+  },
+  {
+    "id": "review-requirements",
+    "title": "Review: Requirements",
+    "gate": true
+  },
+  {
+    "id": "todo",
+    "title": "Todo",
+    "hint": "решает человек: приоритет порядком и что брать; перенос сюда — слово человека, верхнюю берёт цепочка, пока есть место в Test Design; эпик с «Review: Requirements» переносится сюда целиком — архитектура и истории"
+  },
+  {
+    "id": "test-design",
+    "title": "Test Design",
+    "wip": 2,
+    "steps": [
+      {
+        "id": "test-cases",
+        "title": "Тест-кейсы"
+      },
+      {
+        "id": "test-cases-review",
+        "title": "Ревью кейсов"
+      }
+    ]
+  },
+  {
+    "id": "ready-build",
+    "title": "Готово к Build",
+    "hint": "Claude: кейсы прошли ревью; ждёт слияния опорной (пометка на карточке) или места в Build; без лимита"
+  },
+  {
+    "id": "build",
+    "title": "Build",
+    "wip": 5,
+    "hint": "истории — все шаги; задачи процесса — шаги processSteps (план в тикете, код, гейт --fast, ревью кода) и вне лимита Build",
+    "steps": [
+      {
+        "id": "plan",
+        "title": "Архитектура и план"
+      },
+      {
+        "id": "autotests",
+        "title": "Автотесты"
+      },
+      {
+        "id": "red",
+        "title": "Красный прогон"
+      },
+      {
+        "id": "code",
+        "title": "Код"
+      },
+      {
+        "id": "green",
+        "title": "Прогон и отчёт"
+      },
+      {
+        "id": "code-review",
+        "title": "Ревью автотестов и кода"
+      }
+    ],
+    "processSteps": [
+      {
+        "id": "plan",
+        "title": "План в тикете"
+      },
+      {
+        "id": "code",
+        "title": "Код"
+      },
+      {
+        "id": "green",
+        "title": "Гейт --fast"
+      },
+      {
+        "id": "code-review",
+        "title": "Ревью кода"
+      }
+    ]
+  },
+  {
+    "id": "ready-merge",
+    "title": "Готово к Merge",
+    "wip": 6,
+    "hint": "очередь перед Merge: ревью кода без блокеров или карточка архитектуры после ревью архитектуры без блокеров; Merge — по одной (VE-300); полна — новую историю в Build не тянуть (VE-409)"
+  },
+  {
+    "id": "merge",
+    "title": "Merge",
+    "staleHours": 2,
+    "hint": "Claude: обновить от main, проверить, слить, пушнуть — одна задача за раз; пуш отклонён — карточка остаётся здесь с waiting, следующие ждут; история — затем «Стейдж: проверки Claude», эпик после fold — «Проверка на стейдже»",
+    "steps": [
+      {
+        "id": "sync",
+        "title": "Обновление от main"
+      },
+      {
+        "id": "checks",
+        "title": "Проверки"
+      },
+      {
+        "id": "merge",
+        "title": "Слияние и пуш"
+      },
+      {
+        "id": "push",
+        "title": "Пуш в origin"
+      }
+    ],
+    "wip": 1
+  },
+  {
+    "id": "epic-in-progress",
+    "title": "Эпик в работе",
+    "hint": "эпик, пока его истории идут по доске: сюда его ставит перенос в Todo; все истории в Done — в «Стейдж: проверки Claude»"
+  },
+  {
+    "id": "stage-live",
+    "title": "Стейдж: проверки Claude",
+    "staleHours": 4,
+    "hint": "Claude: история — ждёт зелёный прогон «Стейдж», пишет сводку и сама идёт в Done; эпик — приёмка: прогон приёмки на стейдже с видео, сквозные кейсы, fold; работу не держит, в лимит не входит",
+    "steps": [
+      {
+        "id": "live",
+        "title": "Выкатка"
+      },
+      {
+        "id": "e2e",
+        "title": "Приёмка эпика на стейдже"
+      },
+      {
+        "id": "fold",
+        "title": "Расхождения в кейсы"
+      }
+    ]
+  },
+  {
+    "id": "stage-check",
+    "title": "Проверка на стейдже",
+    "gate": true,
+    "staleHours": 72,
+    "hint": "гейт эпика — человек: приёмка Claude зелёная, на карточке видео сценариев и сводка «Что смотреть»; принял — в Done, не так — исправление новой задачей"
+  },
+  {
+    "id": "done",
+    "title": "Done"
+  }
+]

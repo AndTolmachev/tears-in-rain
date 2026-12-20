@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "required": [
+    "id",
+    "step",
+    "run_id",
+    "result",
+    "sha",
+    "verdict",
+    "report"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "step": {
+      "const": "code-review"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "result": {
+      "const": "ok"
+    },
+    "sha": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verdict": {
+      "enum": [
+        "accept",
+        "reject"
+      ]
+    },
+    "report": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "target": {
+      "enum": [
+        "code",
+        "autotests",
+        "owner"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "verdict": {
+          "const": "accept"
+        }
+      },
+      "not": {
+        "required": [
+          "target"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "verdict": {
+          "const": "reject"
+        }
+      },
+      "required": [
+        "target"
+      ]
+    }
+  ]
+}

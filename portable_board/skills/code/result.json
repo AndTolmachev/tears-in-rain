@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "required": [
+    "id",
+    "step",
+    "run_id",
+    "result",
+    "files"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "step": {
+      "const": "code"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "result": {
+      "enum": [
+        "ok",
+        "failed"
+      ]
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "result": {
+          "const": "ok"
+        },
+        "files": {
+          "minItems": 1
+        },
+        "reason": false
+      }
+    },
+    {
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "result": {
+          "const": "failed"
+        },
+        "files": {
+          "maxItems": 0
+        }
+      }
+    }
+  ]
+}

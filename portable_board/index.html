@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veasy Board</title>
+<style>
+  :root {
+    --bg: #f4f4f6; --col: #e9e9ee; --card: #fff; --text: #1d1d22; --muted: #6e6e7a;
+    --border: #d9d9e0; --drop: #6b5bd6; --gate: #fbeedc; --err: #c0392b; --warn: #a06a12;
+    --work: #2f8f6b; --machine: #8a8a96; --neighbor: #c08a2a; --human: #6b5bd6; --rework: #c0392b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16161a; --col: #1f1f25; --card: #2a2a32; --text: #ececf1; --muted: #9a9aa6; --border: #34343d; --gate: #3a2f22; --err: #ff7b6b; --warn: #e0a64a;
+      --work: #4fbf93; --machine: #8a8a96; --neighbor: #e0a64a; --human: #9d8ff0; --rework: #ff7b6b; }
+  }
+  * { box-sizing: border-box; }
+  /* Ход карточки (VE-412): полоса шагов колонки, «что сейчас», токены, шкала переходов */
+  .strip { display: flex; gap: 2px; margin: 6px 0 2px; cursor: pointer; }
+  .strip i { flex: 1; height: 6px; border-radius: 3px; background: var(--border); }
+  .strip i.done { background: var(--work); }
+  .strip i.rework { background: repeating-linear-gradient(135deg, var(--rework) 0 3px, var(--neighbor) 3px 6px); }
+  .strip i.current { background: var(--drop); box-shadow: 0 0 0 1px var(--drop); }
+  .strip i.current.back { background: repeating-linear-gradient(135deg, var(--drop) 0 3px, var(--rework) 3px 6px); }
+  .strip:hover i { filter: brightness(1.1); }
+  .flow-line { font-size: 11px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .flow-line.now { color: var(--text); }
+  .flow-line b { font-weight: 600; }
+  .c-top { display: flex; justify-content: space-between; gap: 8px; }
+  .c-age { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .c-state { font-size: 12px; margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .c-state.human { color: var(--human); } .c-state.rework { color: var(--rework); }
+  .c-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 5px; }
+  .c-labels { display: flex; flex-wrap: wrap; gap: 3px; } .c-labels .step, .c-labels .badge { margin-right: 0; }
+  .c-cost { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .detail-card { cursor: default; margin: 6px 0; }
+  .next-move { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px dashed var(--muted); color: var(--muted); margin-top: 4px; }
+  /* Шкала переходов (VE-418): одна шкала на всю карточку, числа по строкам справа */
+  .tl-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 10px; }
+  .tl-tile { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  .tl-tile .v { font-size: 16px; font-weight: 600; } .tl-tile .l { font-size: 11px; color: var(--muted); }
+  .tl-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .tl-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  #detail .tl-toggle button { float: none; border: 0; border-radius: 0; padding: 2px 10px; background: transparent; }
+  #detail .tl-toggle button.on { background: var(--drop); color: #fff; }
+  .tl-grid { display: grid; grid-template-columns: 170px 1fr 74px 74px; column-gap: 8px; align-items: center; font-size: 12px; }
+  .tl-grid .hdr { color: var(--muted); font-size: 11px; text-align: right; }
+  .tl-grid .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tl-grid .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 0; }
+  .tl-grid .has-reports { display: flex; gap: 4px; align-items: center; }
+  .tl-grid .has-reports .row-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tl-grid .report { flex: none; font-size: 11px; padding: 0 5px; border: 1px solid var(--border); border-radius: 8px; color: inherit; text-decoration: none; }
+  .tl-grid .report:hover { border-color: var(--drop); color: var(--drop); }
+  .tl-grid .col-name { font-weight: 600; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; }
+  .tl-grid .col-cell { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; }
+  .tl-grid .step-name { padding-left: 12px; }
+  .tl-grid .current { font-weight: 600; } .tl-grid .current::before { content: "▸ "; color: var(--drop); }
+  .tl-grid .muted { color: var(--muted); }
+  .tl-axis { position: relative; height: 16px; font-size: 10px; color: var(--muted); }
+  .tl-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .tl-track { position: relative; height: 12px; background: var(--col); border-radius: 3px; overflow: hidden; }
+  .tl-track.col-track { height: 6px; background: transparent; }
+  .tl-track .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+  .tl-track i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 2px; cursor: default; }
+  .tl-track i.col-range { background: var(--muted); opacity: .45; }
+  .tl-track b.gate-mark { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--text); opacity: .65; pointer-events: none; }
+  .tl-event { min-height: 34px; font-size: 12px; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; padding: 4px 8px; margin: 8px 0; white-space: pre-line; }
+  .k-none { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 5px); opacity: .7; }
+  .k-unknown { background: repeating-linear-gradient(135deg, var(--border) 0 3px, transparent 3px 6px); }
+  .k-work { background: var(--work); } .k-machine { background: var(--machine); } .k-neighbor { background: var(--neighbor); }
+  .k-human { background: var(--human); } .k-rework { background: var(--rework); }
+  .k-skipped { background: transparent; border-left: 2px dashed var(--muted); min-width: 2px; } /* шаг пропущен по входам (VE-782) */
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  #problems .hyg { color: var(--muted); }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+  header h1 { font-size: 16px; margin: 0; }
+  #storageSync { font-size: 13px; overflow-wrap: anywhere; }
+  #storageSync.pending { color: var(--warn); }
+  #recovery, #welcome { margin: 0 16px 16px; padding: 14px 16px; background: var(--card); border-radius: 10px; }
+  #welcome small:not([hidden]) { display: block; color: var(--muted); overflow-wrap: anywhere; margin-bottom: 6px; }
+  header select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  #status { color: var(--muted); font-size: 12px; margin-left: auto; }
+  #problems { font-size: 12px; cursor: pointer; border: 1px solid var(--border); border-radius: 10px; padding: 1px 9px; }
+  #problems[hidden] { display: none; }
+  /* Сломанный хук сессии (VE-543): значок в шапке, строки сбоев — во всплывающей подсказке */
+  #hooks { font-size: 12px; color: var(--warn); border: 1px solid var(--warn); border-radius: 10px; padding: 1px 9px; cursor: help; }
+  #hooks[hidden] { display: none; }
+  #holders, #unexplained, #nolistener { font-size: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 1px 9px; }
+  #holders { cursor: pointer; } #unexplained.on, #nolistener { color: var(--rework); border-color: var(--rework); }
+  #holders[hidden], #nolistener[hidden] { display: none; }
+  .now-block { margin: 10px 0; font-size: 13px; } .now-block h3 { margin: 0 0 4px; font-size: 14px; } .now-block div { padding: 1px 0; }
+  .why-segs { margin-top: 12px; font-size: 12px; } .why-segs div { padding: 1px 0; }
+  .why-segs .human { color: var(--human); } .why-segs .defect { color: var(--rework); } .why-segs .work { color: var(--muted); }
+  .c-tokens { font-size: 11px; color: var(--warn); margin-top: 4px; }
+  .problem { font-size: 11px; margin-top: 4px; } #detail .problem { font-size: 13px; margin-top: 6px; } .problem.error, #problems.error { color: var(--err); } .problem.warn, #problems.warn { color: var(--warn); }
+  main { display: flex; gap: 12px; padding: 0 16px 16px; overflow-x: auto; align-items: flex-start; }
+  .column { flex: 1 1 0; min-width: 170px; background: var(--col); border-radius: 10px; padding: 8px; }
+  .column.gate { background: var(--gate); }
+  .column h2 { font-size: 13px; margin: 4px 6px 8px; display: flex; justify-content: space-between; gap: 6px; }
+  .column h2 span { color: var(--muted); font-weight: normal; }
+  .column .hint { font-size: 11px; color: var(--muted); margin: -4px 6px 8px; }
+  .step { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); margin-right: 4px; }
+  .cards { min-height: 40px; display: flex; flex-direction: column; gap: 6px; border-radius: 8px; }
+  .cards.over { outline: 2px dashed var(--drop); outline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: grab; }
+  .card.dragging { opacity: .4; }
+  .card.selected { outline: 2px solid var(--drop); outline-offset: -1px; }
+  #selection { font-size: 12px; } #selection[hidden] { display: none; } #selection a { color: var(--drop); }
+  .more { display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 12px; border: 1px dashed var(--border); background: transparent; color: var(--muted); border-radius: 8px; padding: 4px; cursor: pointer; }
+  .card .id { color: var(--muted); font-size: 11px; }
+  .card .title { margin: 2px 0 6px; }
+  .shots { display: flex; flex-wrap: wrap; gap: 10px; } .shots a { display: block; width: 220px; font-size: 11px; color: inherit; text-decoration: none; }
+  .shots img { display: block; width: 100%; border: 1px solid var(--border); border-radius: 6px; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; color: #fff; }
+  /* Backlog группами по эпику (VE-464) */
+  .group { display: flex; flex-direction: column; gap: 6px; }
+  .group + .group { margin-top: 6px; }
+  .group-head { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--epic, #888);
+    border-left: 4px solid var(--epic, #888); padding: 1px 6px; }
+  .paused-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  .paused-bar .c-state { flex-basis: 100%; margin-top: 0; }
+  .paused-bar button { font: inherit; font-size: 12px; border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 8px; padding: 2px 8px; cursor: pointer; }
+  .fold { font: inherit; font-size: 12px; line-height: 1; border: 1px solid var(--border); background: transparent; color: var(--muted);
+    border-radius: 4px; padding: 1px 4px; cursor: pointer; }
+  .c-top:has(.fold) { justify-content: flex-start; gap: 6px; } .c-top:has(.fold) .id { margin-right: auto; }
+  .placeholder { height: 4px; background: var(--drop); border-radius: 2px; }
+  #detail { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--card); border-left: 1px solid var(--border);
+            padding: 16px; overflow-y: auto; box-shadow: -4px 0 16px rgba(0,0,0,.15); }
+  #detail[hidden] { display: none; }
+  #detail pre { white-space: pre-wrap; font: 13px/1.5 ui-monospace, Menlo, monospace; }
+  #detail { width: min(760px, 100%); }
+  .md { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  .md h1 { font-size: 18px; margin: 16px 0 6px; } .md h2 { font-size: 15px; margin: 18px 0 6px; } .md h3, .md h4 { font-size: 14px; margin: 14px 0 4px; }
+  .md p { margin: 6px 0; } .md ul { margin: 6px 0; padding-left: 20px; } .md li { margin: 2px 0; }
+  .md code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--col); padding: 0 3px; border-radius: 3px; }
+  .md table { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: 13px; }
+  .md th, .md td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+  .md th { background: var(--col); }
+  .md pre { background: var(--col); padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 12.5px; }
+  .md pre.mermaid { background: transparent; text-align: center; } .md hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+  .md .meta, .linked .meta { color: var(--muted, #888); font-size: 12px; font-weight: normal; }
+  .linked .summ { font-weight: normal; }
+  .linked { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin: 10px 0; }
+  .plan-steps { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+  .plan-steps h3 { margin: 0 0 6px; font-size: 14px; }
+  .plan-steps ol { list-style: none; margin: 0; padding: 0; }
+  .plan-steps li { padding: 3px 0 3px 24px; position: relative; font-size: 13px; line-height: 1.45; }
+  .plan-steps li::before { content: "○"; position: absolute; left: 4px; color: var(--muted); }
+  .plan-steps li.done { color: var(--muted); }
+  .plan-steps li.done::before { content: "✓"; color: #2f8f6b; }
+  .plan-steps li.next { font-weight: 600; }
+  .plan-steps li.next::before { content: "▸"; color: var(--drop); }
+  .plan-bar { height: 4px; border-radius: 2px; background: var(--border); margin: 6px 0 2px; overflow: hidden; }
+  .plan-bar i { display: block; height: 100%; background: #2f8f6b; }
+  .linked summary { cursor: pointer; font-weight: 600; }
+  .runs-case { border-top: 1px solid var(--border); padding: 8px 0; font-size: 13px; }
+  .runs-case.failed .outcome { color: var(--err); font-weight: 600; }
+  .runs-case video { display: block; width: 100%; max-height: 360px; margin: 6px 0 4px; background: #000; border-radius: 6px; }
+  .runs-case .trace { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+  .runs-case .trace code { flex: 1; font: 12px ui-monospace, Menlo, monospace; background: var(--col); padding: 2px 4px; border-radius: 3px; overflow-wrap: anywhere; }
+  #detail .runs-case button { float: none; font-size: 12px; padding: 1px 8px; }
+  .step.failed { color: var(--err); border-color: var(--err); }
+  #detail button { float: right; font: inherit; border: 1px solid var(--border); background: var(--col); color: var(--text); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Veasy Board</h1>
+  <span id="storageSync" role="status" hidden></span>
+  <select id="epicFilter"><option value="">Все эпики</option></select>
+  <span id="problems" hidden></span>
+  <span id="hooks" hidden></span>
+  <span id="unexplained" title="карточки Todo…Merge без попытки, ожидания и удержания дольше 30 мин — то же: python3 board/why.py now">стоят без причины: 0</span>
+  <span id="holders" hidden title="кто держит карточки — то же: python3 board/why.py now"></span>
+  <span id="nolistener" hidden title="шаг с моделью ждёт: живого слушателя pull.py watch нет"></span>
+  <span id="selection" hidden>выбрано: <b></b> · <a href="#">Снять</a></span>
+  <span id="status"></span>
+</header>
+<section id="recovery" hidden role="status">
+  <strong>Только просмотр</strong> · <span id="saved"></span>
+  <div id="loss"></div>
+  <div id="offline" hidden><strong>Нет соединения</strong> <button type="button">Повторить</button></div>
+</section>
+<section id="welcome" hidden role="status">
+  <small hidden></small>
+  <strong>Загружаем доску</strong>
+</section>
+<main id="board"></main>
+<aside id="detail" hidden></aside>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>
+if (window.mermaid) window.mermaid.initialize({ startOnLoad: false, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+let state = { config: { columns: [], epics: [] }, tickets: [], problems: [] };
+let dragging = null;  // id перетаскиваемых карточек, в порядке на доске
+let lastJson = "";
+// Done: сервер отдаёт свежие сверху порциями; столько уже раскрыто.
+let doneShown = 15;
+// Выделение: Cmd/Ctrl + клик — добавить/убрать, Shift + клик — подряд в колонке от `anchor`.
+const selected = new Set();
+let anchor = null;
+// Открытая карточка (VE-466): тексты тикета и связанных файлов грузятся отдельно,
+// `/api/ticket/<id>`; сменился `version` в опросе — грузятся заново.
+let openId = null, openVersion = null;
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const epicOf = id => state.config.epics.find(e => e.id === id);
+
+// Backlog группами по эпику (VE-464): ключ группы — `epic` карточки, пусто — «без эпика».
+const groupKey = t => t.epic || "";
+const inGroup = (t, key) => groupKey(t) === key && !t.in_epic;
+// Порядок групп: EP-NN по числу, затем «Рабочее пространство и флоу», затем эпики не из
+// board.json по id, затем «без эпика».
+function groupRank(key) {
+  if (!key) return [3, 0, ""];
+  if (key === "workspace") return [1, 0, ""];
+  const e = epicOf(key), m = e && /^EP-(\d+)/.exec(e.title);
+  return m ? [0, Number(m[1]), ""] : [2, 0, key];
+}
+// tickets — карточки Backlog по `order`; карточки эпика — первыми в своей группе.
+function backlogGroups(tickets) {
+  const byKey = new Map();
+  for (const t of tickets) {
+    const k = groupKey(t);
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(t);
+  }
+  const cmp = (a, b) => {
+    const x = groupRank(a), y = groupRank(b);
+    return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
+  };
+  return [...byKey.keys()].sort(cmp).map(key => {
+    const list = byKey.get(key), e = epicOf(key);
+    const cards = [...list.filter(t => t.kind === "epic"), ...list.filter(t => t.kind !== "epic")];
+    return { key, title: e ? e.title : key || "без эпика", color: (e && e.color) || "#888", cards, count: cards.length,
+      epicCard: key ? cards.find(t => t.kind === "epic") || null : null };
+  });
+}
+// Общий порядок Backlog после перестановки в одной группе: all — все карточки колонки по
+// `order` (со скрытыми фильтром и in_epic), seq — новая последовательность id группы.
+// Места группы заполняются seq по одному, лишние — сразу после последнего места группы;
+// карточки других групп не двигаются (свёрнутые не уезжают в конец).
+function backlogOrder(all, key, seq) {
+  const rest = [...seq], out = [];
+  let last = -1;
+  all.forEach((t, i) => { if (inGroup(t, key)) last = i; });
+  all.forEach((t, i) => {
+    if (inGroup(t, key)) { if (rest.length) out.push(rest.shift()); }
+    else if (!seq.includes(t.id)) out.push(t.id);
+    if (i === last) out.push(...rest.splice(0));
+  });
+  return [...out, ...rest];
+}
+// Раскрытые группы — в памяти браузера; без хранилища всё свёрнуто.
+// У каждой колонки с группами свой набор: «На паузе» раскрывается независимо от Backlog (VE-688).
+const OPEN_KEYS = { backlog: "veasy-board-backlog-open", paused: "veasy-board-paused-open" };
+const readOpen = name => {
+  try { return new Set(JSON.parse(localStorage.getItem(name) || "[]")); } catch { return new Set(); }
+};
+const groupsOpen = { backlog: readOpen(OPEN_KEYS.backlog), paused: readOpen(OPEN_KEYS.paused) };
+const backlogOpen = groupsOpen.backlog;
+function toggleGroup(key, status) {
+  const open = groupsOpen[status];
+  open.has(key) ? open.delete(key) : open.add(key);
+  try { localStorage.setItem(OPEN_KEYS[status], JSON.stringify([...open])); } catch { /* без памяти — до перезагрузки */ }
+  render();
+}
+function foldButton(key, status) {
+  const open = groupsOpen[status];
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "fold",
+    textContent: open.has(key) ? "▾" : "▸", title: open.has(key) ? "свернуть группу" : "развернуть группу" });
+  b.addEventListener("click", e => { e.stopPropagation(); toggleGroup(key, status); });
+  b.addEventListener("mousedown", e => e.stopPropagation());
+  b.draggable = false;
+  return b;
+}
+// Заголовок «название · число»; карточка эпика видна всегда, остальные — у раскрытой группы.
+// Переключатель — на первой карточке эпика, нет её — в заголовке; у группы «без эпика» — всегда в
+// заголовке: её карточки эпиков (без поля `epic`) — не эпик группы, свёртка не их.
+function renderBacklog(list, tickets, col) {
+  for (const g of backlogGroups(tickets)) {
+    const box = Object.assign(document.createElement("div"), { className: "group" });
+    box.dataset.key = g.key;
+    const head = Object.assign(document.createElement("div"), { className: "group-head" });
+    head.style.setProperty("--epic", g.color);
+    head.innerHTML = `<span>${esc(g.title)} · ${g.count}</span>`;
+    if (!g.epicCard) head.prepend(foldButton(g.key, col.id));
+    box.appendChild(head);
+    const open = groupsOpen[col.id].has(g.key);
+    for (const t of g.cards) {
+      if (!open && t.kind !== "epic") continue;
+      const card = cardEl(t, col);
+      if (t === g.epicCard) $(".c-top", card).prepend(foldButton(g.key, col.id));
+      box.appendChild(card);
+    }
+    list.appendChild(box);
+  }
+}
+
+// Отказ сервера виден, пока его можно прочесть: опрос раз в 2 с иначе стирает строку сразу.
+let refusedUntil = 0;
+const REFUSAL_MS = 10000;
+async function showRefusal(res) {
+  let text = "не удалось сохранить";
+  try { text = (await res.json()).error || text; } catch { /* ответ без текста */ }
+  $("#status").textContent = text;
+  refusedUntil = Date.now() + REFUSAL_MS;
+  lastJson = "";
+  await load();
+}
+// Опрос цепочкой (VE-798): следующий — через POLL_MS после ответа или ошибки, в полёте один
+// запрос; вызов во время запроса просит ещё один после него и ждёт его же. Скрытая вкладка
+// не опрашивает, возврат на неё — опрос сразу.
+const POLL_MS = 2000;
+let loading = null, again = false, pollTimer = 0;
+function load() {
+  if (loading) { again = true; return loading; }
+  loading = (async () => {
+    do { again = false; await loadOnce(); } while (again);
+  })().finally(() => { loading = null; schedulePoll(); });
+  return loading;
+}
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (document.visibilityState !== "hidden") pollTimer = setTimeout(load, POLL_MS);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") clearTimeout(pollTimer); else load();
+});
+$("#offline button").onclick = load;
+async function loadOnce() {
+  if (dragging) return;
+  try {
+    const res = await fetch(`/api/board?done=${doneShown}`);
+    if (!res.ok) throw new Error();
+    const text = await res.text();
+    if (text !== lastJson) { lastJson = text; state = JSON.parse(text); render(); refreshOpen(); }
+    $("#offline").hidden = true;
+    if (Date.now() >= refusedUntil) $("#status").textContent = "";
+  } catch {
+    if (state.config.recovery) $("#offline").hidden = false;
+    else $("#status").textContent = "сервер недоступен";
+  }
+}
+
+function render() {
+  if (state.config.name) document.title = $("h1").textContent = state.config.name;
+  const view = state.config.recovery;
+  $("#recovery").hidden = !view;
+  if (view) {
+    const saved = view.saved_at;
+    $("#saved").textContent = saved
+      ? "Сохранено " + saved.slice(0,10).split("-").reverse().join(".") + " " + saved.slice(11,16)
+      : "Время сохранения неизвестно";
+    $("#loss").textContent = [view.reason, ...view.missing.map(item => "Недоступно · " + item)].filter(Boolean).join(" · ");
+  }
+  const storageBadge = $("#storageSync");
+  const sync = state.config.sync;
+  storageBadge.hidden = !sync;
+  if (sync) {
+    storageBadge.classList.toggle("pending", !sync.confirmed);
+    storageBadge.textContent = [
+      sync.confirmed ? "Синхронизировано" : "Не синхронизировано",
+      sync.last_at?.slice(11, 16), sync.reason, ...sync.pending
+    ].filter(Boolean).join(" · ");
+  }
+  const welcome = $("#welcome");
+  const {revision, storage, repository_count} = state.config;
+  welcome.hidden = !(storage === "local" && repository_count === 1 &&
+    !state.tickets.length && !state.done_total);
+  if (!welcome.hidden) {
+    const details = welcome.querySelector("small");
+    details.hidden = false;
+    details.textContent = `Версия ${revision} · 1 репозиторий · Только на этом компьютере`;
+    welcome.querySelector("strong").textContent = "Опишите эпик в чате";
+  }
+  const filter = $("#epicFilter");
+  const current = filter.value;
+  filter.innerHTML = '<option value="">Все эпики</option>' +
+    state.config.epics.map(e => `<option value="${esc(e.id)}">${esc(e.title)}</option>`).join("");
+  filter.value = current;
+
+  const board = $("#board");
+  board.innerHTML = "";
+  for (const id of [...selected]) if (!state.tickets.some(t => t.id === id)) selected.delete(id);
+  for (const col of state.config.columns) {
+    // Истории эпика до переноса в Todo — не карточки, а список в карточке эпика (VE-414)
+    const tickets = state.tickets.filter(t => t.status === col.id && !t.in_epic && (!current || t.epic === current));
+    const isDone = col.id === "done" && state.done_total !== undefined;
+    const count = isDone && !current ? state.done_total : tickets.length;
+    const el = document.createElement("section");
+    el.className = col.gate ? "column gate" : "column";
+    el.innerHTML = `<h2>${esc(col.title)} <span>${count}${col.wip ? `/${esc(col.wip)}` : ""}</span></h2>` +
+      ((col.hint || col.gate) ? `<div class="hint">${esc(col.hint || "ждёт человека")}</div>` : "") +
+      `<div class="cards" data-status="${esc(col.id)}"></div>`;
+    const list = $(".cards", el);
+    if (col.id in groupsOpen) renderBacklog(list, tickets, col);
+    else for (const t of tickets) list.appendChild(cardEl(t, col));
+    if (!state.config.recovery?.read_only) bindDrop(list);
+    // Done — свежие сверху; остальные раскрываются по 20
+    const left = isDone ? state.done_total - state.tickets.filter(t => t.status === "done").length : 0;
+    if (left > 0) {
+      const more = Object.assign(document.createElement("button"), { className: "more",
+        textContent: `Показать ещё ${Math.min(20, left)} (осталось ${left})` });
+      more.onclick = () => { doneShown += 20; lastJson = ""; load(); };
+      el.appendChild(more);
+    }
+    board.appendChild(el);
+  }
+  showSelection();
+  // Сверка (board/check.py): в шапке — счётчик по видам (VE-412), по клику — весь список
+  const all = state.problems || [];
+  const breaks = all.filter(p => kindOf(p) === "break"), errors = breaks.filter(p => p.level === "error").length;
+  const next = all.filter(p => kindOf(p) === "next").length, hygiene = all.filter(p => kindOf(p) === "hygiene").length;
+  const badge = $("#problems");
+  badge.hidden = !all.length;
+  badge.className = errors ? "error" : breaks.length ? "warn" : "";
+  const parts = [errors ? `✗ ${errors}` : "", breaks.length > errors ? `! ${breaks.length - errors}` : ""].filter(Boolean);
+  badge.innerHTML = `Сверка: ${parts.join(", ") || "поломок нет"}` + (next ? ` · → ${next}` : "") +
+    (hygiene ? ` · <span class="hyg">гигиена ${hygiene}</span>` : "");
+  // Сломанные хуки сессии (VE-543): расход и бриф теряются молча — человек видит значок
+  const hooks = state.hooks || [], hooksBadge = $("#hooks");
+  hooksBadge.hidden = !hooks.length;
+  hooksBadge.textContent = `⚠ хуки: ${hooks.length}`;
+  hooksBadge.title = hooks.join("\n");
+  // Почему стоят (VE-802): тот же расчёт, что `board/why.py now`
+  const unexplained = state.unexplained || [], holders = state.holders || {};
+  const un = $("#unexplained");
+  un.textContent = `стоят без причины: ${unexplained.length}`;
+  un.classList.toggle("on", unexplained.length > 0);
+  const hb = $("#holders"), held = Object.keys(holders);
+  hb.hidden = !held.length;
+  hb.textContent = `держат: ${held.length}`;
+  const nl = $("#nolistener");
+  nl.hidden = state.no_listener_since == null;
+  if (state.no_listener_since != null) nl.textContent = `слушателя нет с ${hhmm(state.no_listener_since)}`;
+}
+const hhmm = x => new Date(x * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+// Панель «Кто держит» (VE-802): держатель — находка, карточка, доска, слушатель — и кого держит.
+function showHolders() {
+  const d = $("#detail");
+  const holders = Object.entries(state.holders || {}).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  openId = null;
+  d.innerHTML = `<button>Закрыть</button><h2>Кто держит</h2>
+    <div class="id">То же в терминале: python3 board/why.py now</div>
+    <div class="holders-list">${holders.map(([by, cards]) => `<div class="holder"><b>${esc(by)}</b>: ${cards.map(esc).join(", ")}</div>`).join("") || "никто"}</div>`;
+  $("button", d).onclick = () => d.hidden = true;
+  d.hidden = false;
+}
+
+// Вид находки сверки (VE-412): поломка — красная строка, следующий ход — «→ колонка», гигиена — только шапка и панель.
+const kindOf = p => p.kind || "break";
+const KIND_TITLES = { break: "Поломки доски", next: "Следующий ход Claude", hygiene: "Гигиена для Claude" };
+const KIND_HINTS = {
+  break: "доска расходится с git или сама с собой (✗) или стоит посмотреть (!)",
+  next: "карточке пора в следующую колонку — ход Claude, не поломка",
+  hygiene: "порядок в worktree и ветках; на карточках не показывается",
+};
+
+const problemsOf = id => (state.problems || []).filter(p => p.ticket === id);
+const problemHtml = (p, withId) => {
+  const mark = kindOf(p) === "next" ? "→" : kindOf(p) === "hygiene" ? "·" : p.level === "error" ? "✗" : "!";
+  const cls = kindOf(p) === "break" ? p.level : "";
+  return `<div class="problem ${esc(cls)}">${mark} ${withId ? `<b>${esc(p.ticket || "—")}</b> ` : ""}${mdInline(p.text)}</div>`;
+};
+// На карточке — не больше одной строки находок: поломка (сначала ✗), иначе значок следующего хода.
+function cardProblem(t) {
+  // На карточке — только касающееся человека (VE-418): значок следующего хода; поломки и
+  // нарушения порядка Claude — в счётчике шапки и панели сверки.
+  const next = problemsOf(t.id).find(p => kindOf(p) === "next");
+  return next ? `<span class="next-move" title="${esc(next.text)}">→ ${esc(next.target || "дальше")}</span>` : "";
+}
+
+function showProblems() {
+  const d = $("#detail");
+  const all = state.problems || [];
+  openId = null;
+  d.innerHTML = `<button>Закрыть</button><h2>Сверка доски</h2>
+    <div class="id">То же в терминале: python3 board/check.py</div>
+    ${["break", "next", "hygiene"].map(k => {
+      const items = all.filter(p => kindOf(p) === k);
+      return items.length ? `<h3>${KIND_TITLES[k]} · ${items.length}</h3><div class="id">${KIND_HINTS[k]}</div>${items.map(p => problemHtml(p, true)).join("")}` : "";
+    }).join("")}`;
+  $("button", d).onclick = () => d.hidden = true;
+  d.hidden = false;
+}
+
+function planHtml(t) {
+  const steps = t.plan_steps || [];
+  if (!steps.length) return "";
+  const done = steps.filter(s => s.done).length;
+  const next = steps.findIndex(s => !s.done);
+  return `<div class="plan-steps"><h3>План: сделано ${done} из ${steps.length}</h3>
+    <div class="plan-bar"><i style="width:${Math.round(100 * done / steps.length)}%"></i></div>
+    <ol>${steps.map((s, i) => `<li class="${s.done ? "done" : i === next ? "next" : ""}">${mdInline(s.text)}</li>`).join("")}</ol></div>`;
+}
+
+function showSelection() {
+  document.querySelectorAll(".card").forEach(c => c.classList.toggle("selected", selected.has(c.dataset.id)));
+  $("#selection").hidden = !selected.size;
+  $("#selection b").textContent = selected.size;
+}
+
+function clearSelection() { selected.clear(); anchor = null; showSelection(); }
+
+function selectCard(t, el, e) {
+  if (e.shiftKey && anchor) {
+    const cards = [...el.parentElement.querySelectorAll(".card")];
+    const from = cards.findIndex(c => c.dataset.id === anchor), to = cards.indexOf(el);
+    if (from !== -1) {
+      for (const c of cards.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(c.dataset.id);
+      return showSelection();
+    }
+  }
+  selected.has(t.id) ? selected.delete(t.id) : selected.add(t.id);
+  anchor = t.id;
+  showSelection();
+}
+
+// --- ход карточки (VE-412) ---
+const WAIT_TEXT = { machine: "машину", neighbor: "соседа", human: "человека", rework: "доработку" };
+function dur(sec) {
+  const m = Math.max(0, Math.round(sec / 60));
+  if (m < 60) return `${m} мин`;
+  const h = Math.floor(m / 60), r = m % 60;
+  if (h < 48) return r ? `${h} ч ${String(r).padStart(2, "0")} мин` : `${h} ч`;
+  const d = Math.floor(h / 24), rh = h % 24;
+  return rh ? `${d} дн ${rh} ч` : `${d} дн`;
+}
+function waitsText(waits) {
+  const items = Object.entries(waits || {}).filter(([, v]) => v >= 60).sort((a, b) => b[1] - a[1]);
+  if (!items.length) return "";
+  const total = items.reduce((s, [, v]) => s + v, 0);
+  return `ждала ${dur(total)} (${items.map(([k, v]) => `${WAIT_TEXT[k] || k} ${dur(v)}`).join(", ")})`;
+}
+function workText(x) { return [x.work >= 60 ? `работа ${dur(x.work)}` : "", waitsText(x.waits)].filter(Boolean).join(" · "); }
+function tokensNum(n) { return n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} млн` : n >= 1e3 ? `${Math.round(n / 1e3)} тыс` : String(n); }
+function tokensText(x) {
+  const usd = x.usd == null ? "" : ` · ≈ $${x.usd.toFixed(2).replace(".", ",")} API${x.partial ? " (известная часть)" : ""}`;
+  const unpriced = x.unpriced_text ? ` ${x.unpriced_text}` : "";
+  return `${tokensNum(x.total)} токенов${usd}${unpriced}`;
+}
+function tokensTip(x) {
+  const counts = `вход ${x.input}, запись кэша ${x.cache_write}, чтение кэша ${x.cache_read}, выход ${x.output}`;
+  const tariffs = Object.entries(x.models || {}).filter(([, m]) => m.rates != null).map(([name, m]) => {
+    const amounts = `вход ${m.rates.input}, запись кэша ${m.rates.cache_write}, чтение кэша ${m.rates.cache_read}, выход ${m.rates.output}`;
+    return `${name} · ≈ $${m.usd.toFixed(2).replace(".", ",")} · ${amounts} USD за млн · ${m.source}`;
+  });
+  return [counts, ...tariffs].join("\n");
+}
+function stripHtml(t) {
+  const f = t.flow;
+  if (!f || !f.strip) return "";
+  const cells = f.strip.map(s => {
+    const st = { done: "пройден", rework: "был возврат на доработку", current: "идёт сейчас", ahead: "впереди" }[s.state];
+    const back = s.rework && s.state === "current";
+    const tip = `${s.title}: ${st}${back ? ", был возврат" : ""}` + (workText(s) ? `\n${workText(s)}` : "");
+    return `<i class="${s.state}${back ? " back" : ""}" title="${esc(tip)}"></i>`;
+  }).join("");
+  return `<div class="strip" title="история переходов — по клику">${cells}</div>`;
+}
+// В боковой панели карточки — подробности, которых нет на карточке: работа и ожидание, токены.
+function flowDetail(t) {
+  const f = t.flow, tok = t.tokens, out = [];
+  if (f && !t.queue && workText(f)) out.push(`<div class="flow-line">в «${esc(f.column)}» ${dur(f.stay)} · ${esc(workText(f))}</div>`);
+  if (f && t.queue && waitsText(f.waits)) out.push(`<div class="flow-line">в «${esc(f.column)}» ${dur(f.stay)} · ${esc(waitsText(f.waits))}</div>`);
+  if (tok && tok.own) out.push(`<div class="flow-line" title="${esc(tokensTip(tok.own))}">свои: ${esc(tokensText(tok.own))}</div>`);
+  if (tok && tok.orchestration) out.push(`<div class="flow-line" title="${esc(tokensTip(tok.orchestration))}">доля оркестрации: ${esc(tokensText(tok.orchestration))}</div>`);
+  return out.join("");
+}
+// Шкала переходов (VE-418): одна шкала времени на всю карточку; строки — колонки и их шаги.
+const TL_KINDS = { work: "работа", machine: "ждала машину", neighbor: "ждала соседа", human: "ждала человека", rework: "доработка", skipped: "пропущен", none: "нет событий", unknown: "неизвестно" };
+let tlMode = "time";
+function tlTicks(from, to) {
+  const span = Math.max(1, to - from), H = 3600;
+  const step = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H].find(s => span / s <= 8) || 96 * H;
+  const first = Math.ceil((from + new Date(from * 1000).getTimezoneOffset() * -60) / step) * step - new Date(from * 1000).getTimezoneOffset() * -60;
+  const out = [];
+  let lastDay = "", lastAt = -1;
+  for (let x = first; x <= to; x += step) {
+    const d = new Date(x * 1000), day = d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+    const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    const at = (x - from) / span, wide = day !== lastDay;
+    // подпись — только если не налезает на прошлую; дата — при смене дня
+    const label = lastAt >= 0 && at - lastAt < (wide ? 0.16 : 0.09) ? "" : wide ? `${day} ${hm}` : hm;
+    out.push({ x, label });
+    if (label) { lastAt = at; lastDay = day; }
+  }
+  return out;
+}
+function tlNums(x, mode) {
+  if (x.id === "none" && mode === "time") return ["", dur(x.waits.none || 0)];
+  if (mode === "tokens") {
+    const tok = x.tokens;
+    return tok ? [tokensNum(tok.total), tok.usd == null ? "—" : `$${tok.usd.toFixed(2).replace(".", ",")}`] : ["—", "—"];
+  }
+  const wait = Object.entries(x.waits || {}).filter(([k]) => k !== "none").reduce((s, [, v]) => s + v, 0);
+  return [x.work >= 60 ? dur(x.work) : "—", wait >= 60 ? dur(wait) : "—"];
+}
+function tlSourcesTip(src) {
+  const names = { subagent: "субагенты шагов", session: "своя сессия", orchestration: "доля оркестрации" };
+  return Object.entries(src || {}).filter(([, x]) => x).map(([k, x]) => `${names[k] || k}: ${tokensNum(x.total)}${x.usd == null ? "" : ` · ${money(x.usd)}`}`).join("\n");
+}
+function tlWaitTip(waits) {
+  return Object.entries(waits || {}).filter(([k, v]) => k !== "none" && v >= 60).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${WAIT_TEXT[k] || k} ${dur(v)}`).join(", ");
+}
+// Отрезки «работа или причина ожидания» (VE-802): те же, что `board/why.py trace VE-NNN`.
+function segsHtml(segs) {
+  const shown = (segs || []).filter(s => s.kind !== "none" || s.end - s.start >= 60);
+  if (!shown.length) return "";
+  return `<div class="why-segs"><h3>Работа и ожидания</h3>${shown.map(s => `<div class="seg ${esc(s.kind === "work" ? "work" : s.whose)}">${hhmm(s.start)}–${hhmm(s.end)}, ${s.minutes} мин, ${esc(s.label)}${s.by ? `, держит ${esc(s.by)}` : ""}</div>`).join("")}</div>`;
+}
+async function showTimeline(t) {
+  const d = $("#detail");
+  openId = null;
+  d.innerHTML = `<button>Закрыть</button><div class="id">${esc(t.id)} · история переходов</div><h2>${esc(t.title)}</h2>${nowHtml(t)}<div class="tl-body">загружаю…</div>`;
+  $("button", d).onclick = () => d.hidden = true;
+  d.hidden = false;
+  let tl;
+  try { tl = await (await fetch(`/api/flow/${encodeURIComponent(t.id)}`)).json(); }
+  catch { $(".tl-body", d).textContent = "не удалось загрузить"; return; }
+  renderTimeline(d, tl);
+}
+function journalHtml(tl) {
+  const column = id => state.config.columns.find(c => c.id === id)?.title ?? id;
+  const decisions = (tl.decisions || []).map(({at, from, to}) => {
+    const reason = from === "review-requirements" && to === "requirements"
+      ? "Возврат требований на доработку · " : "";
+    return `<div>${esc(at)} · ${reason}${esc(column(from))} → ${esc(column(to))}</div>`;
+  });
+  const actions = new Map([["start", "Начало"], ["done", "Завершение"], ["wait", "Ожидание"],
+    ["resume", "Возобновление"], ["stop", "Остановка"]]);
+  const events = (tl.events || []).map(({at, step, event}) => {
+    const label = step === "clarify" ? "Постановка" : step;
+    return `<div>${esc(at)} · ${esc(label)} · ${esc(actions.get(event) ?? event)}</div>`;
+  });
+  return (decisions.length ? "<h3>Решения</h3>" + decisions.join("") : "") +
+    (events.length ? "<h3>События шагов</h3>" + events.join("") : "");
+}
+function renderTimeline(d, tl) {
+  const when = x => new Date(x * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const len = Math.max(1, tl.to - tl.from), pos = x => (100 * (x - tl.from) / len).toFixed(3);
+  const ticks = tlTicks(tl.from, tl.to);
+  const tickLines = ticks.map(k => `<span class="tick" style="left:${pos(k.x)}%"></span>`).join("");
+  const waitTotal = Object.values(tl.waits || {}).reduce((s, v) => s + v, 0);
+  const tok = tl.tokens;
+  const tiles = [
+    [dur(tl.total), "всего", `${when(tl.from)} — ${when(tl.to)}`],
+    [dur(tl.work), "активно", "объединение интервалов работы без ожидания человека: не больше срока"],
+    [dur(tl.spent || 0), "расход", "сумма работы шагов и машины: параллельные ресурсы дают больше срока"],
+    [dur(tl.unknown || 0), "неизвестно", "незавершённая попытка после последнего свидетельства работы"],
+    [dur(waitTotal), "ожидание", tlWaitTip(tl.waits) || "ожидания нет"],
+    [tok ? tokensText(tok) : "—", "токены · ≈ API", tok ? tlSourcesTip(tl.token_sources) + "\n" + tokensTip(tok) : "токенов в журнале нет: карточка до хука"],
+  ].map(([v, l, tip]) => `<div class="tl-tile" title="${esc(tip)}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+  const mode = tlMode;
+  const heads = mode === "tokens" ? ["токены", "≈ $"] : ["работа", "ждала"];
+  // шаг гейта — в подсказке того отрезка строки, с которым перекрывается больше всего
+  const hostOf = (g, r) => r.spans.reduce((best, s) => {
+    const o = Math.min(s.to, g.to) - Math.max(s.from, g.from);
+    return !best || o > best.o ? { s, o } : best;
+  }, null)?.s;
+  const span = (s, r) => {
+    const gates = (r.gates || []).filter(g => hostOf(g, r) === s);
+    const info = `${TL_KINDS[s.kind] || s.kind} ${dur(s.to - s.from)} · ${when(s.from)}–${when(s.to)}${s.note ? ` · ${s.note}` : ""}` +
+      (gates.length ? `\nгейт: ${gates.map(g => `${g.name} ${dur(g.to - g.from)}${g.kind === "work" ? "" : ` (${TL_KINDS[g.kind] || g.kind})`}`).join(", ")}` : "");
+    return `<i class="k-${esc(s.kind)}" style="left:${pos(s.from)}%;width:${(100 * (s.to - s.from) / len).toFixed(3)}%" data-info="${esc(info)}"></i>`;
+  };
+  const cells = tl.columns.map(c => {
+    const [a, b] = tlNums(c, mode);
+    const head = `<div class="name col-name" title="${esc(`${when(c.from)} · ${dur(c.to - c.from)}${c.fresh ? " · перевод ещё не закоммичен" : ""}`)}">${c.gate ? "◆ " : ""}${esc(c.title)}${c.fresh ? ' <span class="muted">· Сейчас</span>' : ""}</div>
+      <div class="col-cell"><div class="tl-track col-track">${tickLines}<i class="col-range" style="left:${pos(c.from)}%;width:${(100 * Math.max(0, c.to - c.from) / len).toFixed(3)}%" data-info="${esc(`${c.title}: ${when(c.from)} — ${when(c.to)} · ${dur(c.to - c.from)}`)}"></i></div></div>
+      <div class="num col-cell"><b>${a}</b></div><div class="num col-cell"><b>${b}</b></div>`;
+    const rows = c.steps.map(r => {
+      const [x, y] = tlNums(r, mode);
+      const marks = (r.gates || []).map(g => `<b class="gate-mark" style="left:${pos(g.from)}%"></b>`).join("");
+      const muted = ["none", "queue", "orchestration", "tokens"].includes(r.id) || r.id.startsWith("other:");
+      const reports = (r.reports || []).map(x => `<a class="report" target="_blank" rel="noopener" title="Отчёт шага: что получил и на что ушли токены" href="/step-report/${encodeURIComponent(tl.id)}/${encodeURIComponent(x.agent)}">${esc(x.label)}</a>`).join("");
+      return `<div class="name step-name${reports ? " has-reports" : ""}${r.current ? " current" : ""}${muted ? " muted" : ""}" title="${esc(r.title)}${r.rounds > 1 ? ` · заходов ${r.rounds}` : ""}"><span class="row-title">${r.rework ? "↺ " : ""}${esc(r.title)}</span>${reports}</div>
+        <div class="tl-track">${tickLines}${r.spans.map(s => span(s, r)).join("")}${marks}</div>
+        <div class="num">${x}</div><div class="num">${y}</div>`;
+    }).join("");
+    return head + rows;
+  }).join("");
+  const legend = Object.entries(TL_KINDS).map(([k, v]) => `<span><i class="k-${k}"></i>${v}</span>`).join("") +
+    `<span><i style="background:var(--text);width:2px"></i>шаг гейта</span>`;
+  const body = $(".tl-body", d);
+  body.innerHTML = `<div class="tl-tiles">${tiles}</div>
+    <div class="tl-tools"><div class="legend">${legend}</div>
+      <div class="tl-toggle"><button type="button" data-mode="time" class="${mode === "time" ? "on" : ""}">Время</button><button type="button" data-mode="tokens" class="${mode === "tokens" ? "on" : ""}">Токены</button></div></div>
+    <div class="tl-grid"><div></div><div class="tl-axis">${ticks.map(k => `<span style="left:${pos(k.x)}%">${esc(k.label)}</span>`).join("")}</div>
+      <div class="hdr">${heads[0]}</div><div class="hdr">${heads[1]}</div>${cells}</div>
+    <div class="tl-event">Наведите на отрезок — здесь будет событие журнала.</div>
+    ${segsHtml(tl.segments)}
+    ${journalHtml(tl)}
+    ${tl.journal ? "" : '<div class="id">Журнала потока по карточке нет — только колонки, без шагов.</div>'}
+    ${tl.none >= 60 ? `<div class="id">Нет событий журнала: ${dur(tl.none)} — время в колонках, о котором журнал молчит.</div>` : ""}`;
+  const line = $(".tl-event", body);
+  body.querySelectorAll("[data-info]").forEach(el => el.addEventListener("mouseenter", () => { line.textContent = el.dataset.info; }));
+  body.querySelectorAll(".tl-toggle button").forEach(btn => btn.onclick = () => { tlMode = btn.dataset.mode; renderTimeline(d, tl); });
+}
+
+// Карточка строками (VE-418): номер и время в колонке; название; полоса шагов; одна строка
+// состояния; метки и стоимость. Нарушения порядка Claude — только в шапке и панели сверки.
+function cardCost(t) {
+  const tok = t.tokens;
+  if (!tok) return null;
+  const parts = [tok.own, tok.orchestration].filter(x => x && x.usd != null);
+  return parts.length ? parts.reduce((s, x) => s + x.usd, 0) : null;
+}
+function money(usd) { return `≈ $${usd > 0 && usd < 0.01 ? "0,01" : usd.toFixed(2).replace(".", ",")}`; }
+function ageOf(at) { return dur(Date.now() / 1000 - at); }
+function pausedPlace(t) {
+  const [status, step] = (t.paused_from || "").split("/");
+  const col = state.config.columns.find(c => c.id === status);
+  return (col ? col.title : status) + (step ? ` / ${step}` : "");
+}
+const WHOSE_CLS = { human: "human", defect: "rework" };
+// Строка в две части (VE-877): карточке — короткая `short`, подсказке и блоку «Сейчас» — `detail`.
+function lineDetail(l) { return (l.detail && l.detail.length ? l.detail : [l.text]).join("\n"); }
+function lineState(t) {
+  const l = t.line;
+  const text = l.short || l.text, tip = lineDetail(l);
+  if (l.kind === "going") return { icon: "▸", cls: "", text, tip, whose: "" };
+  const cls = t.waiting && t.waiting_grounded === false ? "rework" : WHOSE_CLS[l.whose] || "";
+  return { icon: l.whose === "human" ? "◆" : "⧗", cls, text, tip, whose: l.whose };
+}
+// Блок «Сейчас» открытой задачи и истории переходов: что ждёт, кто держит, что снимет, дальше.
+function nowHtml(t) {
+  const l = t.line;
+  if (!l) return "";
+  const rows = l.detail && l.detail.length ? l.detail : [l.text];
+  return `<div class="now-block"><h3>Сейчас</h3>${rows.map(r => `<div>${esc(r)}</div>`).join("")}</div>`;
+}
+function stateLine(t, col) {
+  const f = t.flow || {};
+  if (t.status === "paused") return { icon: "⏸", cls: "", text: `${t.paused_why} · из «${pausedPlace(t)}»` };
+  if (t.closed_why) return { icon: "✕", cls: "", text: `закрыта без работы: ${t.closed_why}` };
+  // Одна строка «идёт/ждёт» карточки Todo…Merge (VE-802): текст словаря причин, цвет — чей ход
+  if (t.line) return lineState(t);
+  if (t.waiting && t.waiting_grounded === false) return { icon: "◆", cls: "rework", text: `ждёт без основания: ${t.waiting}` };
+  if (t.waiting) return { icon: "◆", cls: "human", text: `ждёт вас: ${t.waiting}` };
+  if (col && col.gate) return { icon: "◆", cls: "human", text: `ждёт вас: ${col.title}` };
+  const q = t.queue;
+  if (q) {
+    const place = q.place ? `очередь №${q.place}` : t.train_of ? `едет в поезде ${t.train_of}` : q.held || "ждёт опорную или группу";
+    return { icon: "⧗", cls: "", text: [place, f.progress].filter(Boolean).join(" · ") };
+  }
+  const cur = f.strip && f.strip.find(s => s.state === "current");
+  if (!cur) return f.progress ? { icon: "▸", cls: "", text: f.progress } : null;
+  const now = f.now;
+  let detail = f.progress || "";
+  if (now && now.event === "wait") {
+    detail = now.why === "rework" ? `доработка${now.note ? ` ${now.note.slice(0, 40)}` : ""} · ${ageOf(now.at)}` : now.text;
+  } else if (now && now.event === "done" && !f.progress) detail = `${now.text}`;
+  return { icon: "▸", cls: now && now.why === "rework" ? "rework" : "", text: [cur.title, detail].filter(Boolean).join(" · ") };
+}
+function cardBody(t, col) {
+  const f = t.flow;
+  const epic = epicOf(t.epic);
+  const quiet = ["backlog", "done"].includes(t.status);
+  const queueCol = !!t.queue;
+  const tip = f ? (queueCol ? waitsText(f.waits) : workText(f)) : "";
+  const top = `<div class="c-top"><span class="id">${esc(t.id)}</span>${f && !quiet ? `<span class="c-age" title="${esc(`в «${f.column}» ${dur(f.stay)}${tip ? ` · ${tip}` : ""}`)}">${dur(f.stay)}</span>` : ""}</div>`;
+  const st = stateLine(t, col);
+  const state = st ? `<div class="c-state ${st.cls}"${st.whose !== undefined ? ` data-whose="${esc(st.whose)}"` : ""} title="${esc(st.tip || st.text)}${!st.tip && f && f.now && f.now.note ? `\n${esc(f.now.note)}` : ""}">${st.icon} ${esc(st.text)}</div>` : "";
+  const steps = t.plan_steps || [];
+  const labels = [
+    epic ? `<span class="badge" style="background:${esc(epic.color || "#888")}">${esc(epic.title)}</span>` :
+      t.epic ? `<span class="badge" style="background:#888">${esc(t.epic)}</span>` : "",
+    steps.length && ["build", "merge", "stage-live", "stage-check"].includes(t.status) ? `<span class="step" title="шаги «Порядка работ» плана">план ${steps.filter(s => s.done).length}/${steps.length}</span>` : "",
+    t.queue && t.queue.waiters.length ? `<span class="step" title="${esc(`Ждут (цепочка ${t.queue.chain}):\n${t.queue.waiters.join("\n")}`)}">ждут ${t.queue.waiters.length}</span>` : "",
+    t.overdue ? `<span class="badge" style="background:#c0392b" title="${esc(`шаг ${t.overdue.step}, ${t.overdue.minutes} мин сверх срока`)}">просрочено</span>` : "",
+    t.orch ? `<span class="step" title="${esc(t.orch.text)}">${t.orch.event && !t.orch.event.decided ? "событие" : "счёт"}: ${esc(t.orch.text.split(" · ")[0])}</span>` : "",
+    t.risk === "low" ? `<span class="step" title="кейсы принимаются на проверке на стейдже">риск: низкий</span>` : "",
+    t.train ? `<span class="step" title="состав поезда по порядку: ${esc(t.train)}">поезд ${t.train.split(",").length}</span>` : "",
+    t.self_decided ? `<span class="step" title="решения без человека — раздел «Решено без человека» тикета">решено сам: ${t.self_decided}</span>` : "",
+    storiesBadge(t),
+    runsBadge(t),
+    cardProblem(t),
+  ].filter(Boolean).join("");
+  const usd = cardCost(t);
+  const unpriced = t.tokens && t.tokens.unpriced_text ? t.tokens.unpriced_text : "";
+  const costTip = "стоимость тикета ≈ по ценам API: субагенты, своя сессия и доля оркестрации; токены — в истории переходов";
+  const unpricedTip = "токены моделей без строки в board/board.json → prices: в сумму не входят";
+  const cost = usd != null
+    ? `<span class="c-cost" title="${esc(costTip + (unpriced ? "; " + unpricedTip : ""))}">${money(usd)}${unpriced ? " (известная часть) " + esc(unpriced) : ""}</span>`
+    : unpriced ? `<span class="c-cost" title="${esc(unpricedTip)}">${esc(unpriced)}</span>` : "";
+  const foot = labels || cost ? `<div class="c-foot"><span class="c-labels">${labels}</span>${cost}</div>` : "";
+  const coverage = t.token_coverage || { missing: [], legacy: false };
+  const missingRuns = coverage.missing.map(x => `${x.step} · run_id ${x.run_id}`).join(", ");
+  const missingLabel = t.tokens_missing ? `⚠ расход не записан${missingRuns ? `: ${missingRuns}` : ""}` : "";
+  const legacyLabel = coverage.legacy ? "старые записи без run_id: расход по попыткам не сверяется" : "";
+  const coverageText = [missingLabel, legacyLabel].filter(Boolean).join(" · ");
+  const noTokens = coverageText ? `<div class="c-tokens">${esc(coverageText)}</div>` : "";
+  return top + `<div class="title">${esc(t.title)}</div>` + stripHtml(t) + state + noTokens + foot;
+}
+
+async function pausedCommand(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.ok) { lastJson = ""; await load(); } else await showRefusal(res);
+}
+// Подсказка и кнопки паузной карточки: вернуть и закрыть — только отсюда, перенос сервер отклонит.
+function pausedBar(t) {
+  const bar = Object.assign(document.createElement("div"), { className: "paused-bar" });
+  if (t.base_merged) bar.append(Object.assign(document.createElement("div"), { className: "c-state human", textContent: "опорная слита, можно вернуть" }));
+  const button = (text, act) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+    b.addEventListener("click", e => { e.stopPropagation(); act(); });
+    b.addEventListener("mousedown", e => e.stopPropagation());
+    bar.append(b);
+  };
+  button("вернуть", () => pausedCommand("/api/paused/return", { id: t.id }));
+  button("закрыть", () => {
+    const why = window.prompt(`Почему ${t.id} закрыть без работы? Карточка уйдёт в Done, worktree и ветка будут убраны.`);
+    if (why !== null) pausedCommand("/api/paused/close", { id: t.id, why });
+  });
+  return bar;
+}
+
+function cardEl(t, col) {
+  const el = document.createElement("div");
+  el.className = selected.has(t.id) ? "card selected" : "card";
+  el.draggable = !state.config.recovery?.read_only;
+  el.dataset.id = t.id;
+  const epic = epicOf(t.epic);
+  el.innerHTML = cardBody(t, col);
+  if (t.repository_story || (state.config.recovery && t.kind === "story")) {
+    const progress = t.repository_progress;
+    const open = document.createElement("button");
+    open.type = "button";
+    open.textContent = "Открыть историю";
+    if (progress) el.insertAdjacentHTML("beforeend",
+      `<p class="meta">${esc(t.step)} · ${progress.confirmed} из ${progress.total}</p>`);
+    el.append(open);
+  }
+  if (el.draggable && t.status === "paused") el.append(pausedBar(t));
+  // Перетаскивание выделенной карточки переносит все выделенные в их порядке на доске
+  el.addEventListener("dragstart", e => {
+    const cards = [...document.querySelectorAll(".card")];
+    dragging = selected.has(t.id) ? cards.map(c => c.dataset.id).filter(id => selected.has(id)) : [t.id];
+    cards.forEach(c => { if (dragging.includes(c.dataset.id)) c.classList.add("dragging"); });
+    e.dataTransfer.setData("text/plain", dragging.join(","));
+  });
+  el.addEventListener("dragend", () => {
+    dragging = null;
+    document.querySelectorAll(".card.dragging").forEach(c => c.classList.remove("dragging"));
+    document.querySelectorAll(".placeholder").forEach(p => p.remove());
+  });
+  el.addEventListener("mousedown", e => { if (e.shiftKey) e.preventDefault(); });
+  const bar = $(".strip", el);
+  if (bar) bar.addEventListener("click", e => { if (!(e.metaKey || e.ctrlKey || e.shiftKey)) { e.stopPropagation(); showTimeline(t); } });
+  el.addEventListener("click", e => (e.metaKey || e.ctrlKey || e.shiftKey) ? selectCard(t, el, e) : showDetail(t, col));
+  return el;
+}
+
+// Группа перетаскиваемых карточек в Backlog: ключ, если у всех один эпик, иначе null.
+function dragKey(ids) {
+  const keys = new Set(ids.map(id => state.tickets.find(t => t.id === id)).filter(Boolean).map(groupKey));
+  return keys.size === 1 ? [...keys][0] : null;
+}
+// Backlog: место — только внутри своей группы и не выше карточки эпика (VE-464).
+function backlogDragover(list, e) {
+  const key = dragging && dragKey(dragging);
+  const old = $(".placeholder");
+  if (key === null || !dragging) { if (old) old.remove(); return; }
+  const ph = old || Object.assign(document.createElement("div"), { className: "placeholder" });
+  const box = [...list.querySelectorAll(".group")].find(g => g.dataset.key === key);
+  if (!box) return list.appendChild(ph);
+  const after = [...box.querySelectorAll(".card:not(.dragging)")].find(c => {
+    const t = state.tickets.find(x => x.id === c.dataset.id);
+    const r = c.getBoundingClientRect();
+    return !(t && t.kind === "epic") && e.clientY < r.top + r.height / 2;
+  });
+  after ? box.insertBefore(ph, after) : box.appendChild(ph);
+}
+function backlogDrop(list, group) {
+  const key = dragKey(group);
+  if (key === null) { $("#status").textContent = "не удалось: разные эпики"; return; }
+  const all = state.tickets.filter(t => t.status === "backlog");
+  const members = all.filter(t => inGroup(t, key) && !group.includes(t.id)).map(t => t.id);
+  const box = [...list.querySelectorAll(".group")].find(g => g.dataset.key === key);
+  const ph = $(".placeholder", list);
+  let seq = [];
+  if (box && backlogOpen.has(key) && ph && ph.parentElement === box) {
+    for (const child of box.children) {
+      if (child === ph) seq.push(...group);
+      else if (child.classList.contains("card") && !group.includes(child.dataset.id)) seq.push(child.dataset.id);
+    }
+    // карточки группы, скрытые фильтром или не нарисованные, сохраняют место в конце группы
+    seq.push(...members.filter(id => !seq.includes(id)));
+  } else seq = [...members, ...group];  // свёрнутая группа — в конец группы
+  const isEpic = id => (state.tickets.find(t => t.id === id) || {}).kind === "epic";
+  seq = [...seq.filter(isEpic), ...seq.filter(id => !isEpic(id))];
+  return backlogOrder(all, key, seq);
+}
+
+function bindDrop(list) {
+  const backlog = list.dataset.status === "backlog";
+  list.addEventListener("dragover", e => {
+    e.preventDefault();
+    list.classList.add("over");
+    if (backlog) return backlogDragover(list, e);
+    let ph = $(".placeholder") || Object.assign(document.createElement("div"), { className: "placeholder" });
+    // В «На паузе» карточки лежат в группах, порядок не важен: перенос — в конец колонки.
+    if (list.dataset.status === "paused") return list.appendChild(ph);
+    const after = [...list.querySelectorAll(".card:not(.dragging)")].find(c => {
+      const r = c.getBoundingClientRect();
+      return e.clientY < r.top + r.height / 2;
+    });
+    after ? list.insertBefore(ph, after) : list.appendChild(ph);
+  });
+  list.addEventListener("dragleave", e => { if (!list.contains(e.relatedTarget)) list.classList.remove("over"); });
+  list.addEventListener("drop", async e => {
+    e.preventDefault();
+    list.classList.remove("over");
+    const group = dragging || e.dataTransfer.getData("text/plain").split(",");
+    if (backlog) {
+      const order = backlogDrop(list, group);
+      dragging = null;
+      document.querySelectorAll(".placeholder").forEach(p => p.remove());
+      if (!order) return;
+      const res = await fetch("/api/move", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "backlog", ids: order }) });
+      if (res.ok) { if (group.length > 1) clearSelection(); lastJson = ""; await load(); } else await showRefusal(res);
+      return;
+    }
+    const ph = $(".placeholder", list);
+    const ids = [];
+    for (const child of list.children) {
+      if (child === ph) ids.push(...group);
+      else if (child.classList.contains("card") && !group.includes(child.dataset.id)) ids.push(child.dataset.id);
+    }
+    for (const id of group) if (!ids.includes(id)) ids.push(id);
+    // При фильтре по эпику скрытые тикеты колонки сохраняют место в конце
+    const hidden = state.tickets.filter(t => t.status === list.dataset.status && !ids.includes(t.id)).map(t => t.id);
+    dragging = null;
+    const move = { status: list.dataset.status, ids: [...ids, ...hidden] };
+    if (move.status === "paused" && group.some(id => (state.tickets.find(t => t.id === id) || {}).status !== "paused")) {
+      const why = window.prompt("Почему на паузу? Причина будет на карточке.");
+      if (why === null) { document.querySelectorAll(".placeholder").forEach(p => p.remove()); return; }
+      move.why = why;
+    }
+    const res = await fetch("/api/move", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(move) });
+    if (res.ok) { if (group.length > 1) clearSelection(); lastJson = ""; await load(); } else await showRefusal(res);
+  });
+}
+
+// Небольшой markdown: заголовки, абзацы, списки, таблицы, **жирный**, `код`, ссылки как текст.
+function mdInline(x) {
+  return esc(x).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+}
+function md(text) {
+  const out = [], lines = text.split("\n");
+  let para = [], list = null;
+  const flush = () => {
+    if (para.length) { out.push(`<p>${para.map(mdInline).join("<br>")}</p>`); para = []; }
+    if (list) { out.push(`<ul>${list.map(li => `<li>${mdInline(li)}</li>`).join("")}</ul>`); list = null; }
+  };
+  const cells = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const fence = l.match(/^```\s*([\w-]*)/);
+    if (fence) {
+      flush();
+      const code = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+      // Схема mermaid рисуется картинкой (если библиотека загрузилась), иначе остаётся текстом.
+      out.push(fence[1] === "mermaid"
+        ? `<pre class="mermaid">${esc(code.join("\n"))}</pre>`
+        : `<pre><code>${esc(code.join("\n"))}</code></pre>`);
+    } else if (/^\s*\|/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      flush();
+      const head = cells(l); let rows = []; i += 2;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      i--;
+      out.push(`<table><tr>${head.map(c => `<th>${mdInline(c)}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${mdInline(c)}</td>`).join("")}</tr>`).join("")}</table>`);
+    } else if (/^#{1,4} /.test(l)) {
+      flush(); const n = l.match(/^#+/)[0].length; out.push(`<h${n}>${mdInline(l.slice(n + 1))}</h${n}>`);
+    } else if (/^\s*[-*] /.test(l)) {
+      if (para.length) flush(); (list ||= []).push(l.replace(/^\s*[-*] /, ""));
+    } else if (/^---+\s*$/.test(l)) { flush(); out.push("<hr>"); }
+    else if (!l.trim()) flush();
+    else if (list) list[list.length - 1] += " " + l.trim();
+    else para.push(l);
+  }
+  flush();
+  return out.join("");
+}
+
+const LINKED_TITLES = { readme: "Эпик", ui: "Интерфейс", map: "Карта историй", acceptance: "Приёмка эпика", arch: "Архитектура эпика", arch_review: "Ревью архитектуры", story: "История", conditions: "Условия приёмки", tests: "Тест-кейсы", tests_review: "Ревью кейсов", plan: "План", run: "Прогоны", review: "Ревью кода", demo: "Демо" };
+// Раскрыт файл, нужный на текущем шаге; остальные свёрнуты.
+function openField(t) {
+  const has = f => (t.linked || []).some(l => l.field === f);
+  const pick = (...fs) => fs.find(has);
+  if (t.status === "architecture" || ["arch", "arch-review"].includes(t.step)) return pick("arch");
+  if (["test-design", "ready-build"].includes(t.status)) return pick("tests", "story");
+  if (t.status === "build") return pick(t.step === "plan" ? "plan" : null, t.step === "code-review" ? "review" : null, "run", "plan", "tests", "story");
+  if (t.kind === "epic" && ["epic-in-progress", "stage-live", "stage-check"].includes(t.status)) return pick("acceptance", "readme");
+  if (["ready-merge", "merge", "stage-live", "stage-check", "done"].includes(t.status)) return pick("demo", "review", "run", "story");
+  return pick("story", "readme", "acceptance");
+}
+
+// Макет эпика: ссылка на кликабельный прототип и снимки каждого состояния экрана.
+function designHtml(t) {
+  if (!t.design) return "";
+  const base = `/design/${encodeURIComponent(t.id)}/`;
+  const open = ["requirements", "review-requirements"].includes(t.status) ? " open" : "";
+  return `<details class="linked"${open}><summary>Макет <span class="meta">${esc(t.design.path)}</span></summary>
+    <p><a href="${base}${esc(t.design.page)}" target="_blank">Открыть кликабельный макет</a></p>
+    <div class="shots">${t.design.shots.map(s => `<a href="${base}shots/${esc(s)}" target="_blank" title="${esc(s)}">
+      <img loading="lazy" src="${base}shots/${esc(s)}" alt="${esc(s)}"><span>${esc(s.replace(/\.png$/, ""))}</span></a>`).join("")}</div></details>`;
+}
+
+// Эпик до переноса в Todo (VE-414): его архитектура и истории — списком в карточке.
+function storiesBadge(t) {
+  const s = t.epic_stories;
+  if (!s || !s.length) return "";
+  return `<span class="step" title="${esc(s.map(x => `${x.id} ${x.title}`).join("\n"))}">историй: ${s.length}</span>`;
+}
+
+function storiesHtml(t) {
+  const s = t.epic_stories;
+  if (!s || !s.length) return "";
+  return `<details class="linked" open><summary>Истории эпика <span class="meta">${s.length} · в Todo — переносом карточки эпика</span></summary>
+    <ol>${s.map(x => `<li><a href="#" data-open="${esc(x.id)}"><b>${esc(x.id)}</b> ${esc(x.title)}</a>${x.story ? ` <span class="meta">${esc(x.story)}</span>` : ""}</li>`).join("")}</ol></details>`;
+}
+
+// Последний прогон приёмки эпика на стейдже (scripts/acceptance_video.py): сценарии, итог, видео.
+function runsBadge(t) {
+  const r = t.browser;
+  if (!r) return "";
+  return `<span class="step${r.passed < r.total ? " failed" : ""}" title="приёмка эпика ${esc(r.run)}: прошло ${r.passed} из ${r.total}">▶ ${r.passed}/${r.total}</span>`;
+}
+
+function runsHtml(t) {
+  const r = t.browser;
+  if (!r) return "";
+  const open = t.status === "stage-check" ? " open" : "";
+  return `<details class="linked"${open}><summary>Видео приёмки <span class="meta">${esc(r.run)} · прошло ${r.passed} из ${r.total}</span></summary>
+    ${r.cases.map(c => `<div class="runs-case${c.passed ? "" : " failed"}">
+      <b>${esc(c.id)}</b> ${esc(c.title)} — <span class="outcome">${c.passed ? "прошёл" : "упал"}</span>
+      ${c.video ? `<video controls preload="metadata" src="${esc(c.video)}"></video>
+        <a href="${esc(c.video)}" target="_blank">открыть отдельно</a>` : `<div class="meta">видео нет</div>`}
+      ${c.trace ? `<div class="trace"><code>uv run playwright show-trace ${esc(c.trace)}</code>
+        <button type="button" data-copy="uv run playwright show-trace ${esc(c.trace)}">скопировать</button></div>` : ""}
+    </div>`).join("")}</details>`;
+}
+
+function closeDetail() { $("#detail").hidden = true; openId = null; }
+
+// Блок открыт, если сервер пометил его `open` («Результат» истории, VE-664) или он нужен на
+// шаге; итог файла (`summary`: кейсы, прогон, ревью) — в заголовке свёрнутого блока.
+function textsHtml(t) {
+  return `${(t.linked || []).map(l => `<details class="linked"${l.open || l.field === openField(t) ? " open" : ""}>
+      <summary>${esc(LINKED_TITLES[l.field] || l.field)} ${l.summary ? `<span class="summ">${esc(l.summary)}</span> ` : ""}<span class="meta">${esc(l.path)}${l.where ? ` · из worktree ${esc(l.where)}, ещё не в main` : ""}</span></summary>
+      <div class="md">${md(l.text)}</div></details>`).join("")}
+    <div class="md">${md(t.body || "")}</div>`;
+}
+
+// Раскрытые разделы панели — по названию раздела: перерисовка оставляет их как были.
+const detailsKey = el => (($("summary", el) || {}).firstChild || {}).textContent?.trim() || "";
+
+function compatibilityHtml(data) {
+  if (!data) return "";
+  const labels = {review: "Ревью", full: "Полная проверка", intermediate: "Промежуточная проверка", joint: "Совместная проверка"};
+  const revision = ({repository, candidate_sha: sha}) =>
+    `${esc(repository)} <code title="${esc(sha)}">${esc(sha.slice(0, 7))}</code>`;
+  return `<p><b>${data.admitted ? "Совместимость подтверждена" : "Поставка заблокирована"}</b>
+    ${data.order.length ? "<br>Порядок поставки · " + data.order.map(revision).join(" → ") : ""}</p>
+    ${data.issues.map(i => `<p class="problem error">${i.repositories.map((repository, n) =>
+      revision({repository, candidate_sha: i.revisions[n]})).join(i.code === "cycle" ? " → " : " + ")}
+      ${esc(i.reason)} · ${esc(i.next_action)}</p>`).join("")}
+    ${data.reports.map(r => `<p>${labels[r.mode]} · ${r.members.map(revision).join(" + ")} ·
+      ${r.success ? "✓ Успешно" : '<span class="problem error">Ошибка проверки</span>'}
+      <br>${esc(r.summary)} · ${esc(r.run)} · ${esc(r.checked_at)}</p>`).join("")}`;
+}
+
+function deliveryStageHtml(stage) {
+  if (!stage || stage.mode === "disabled") return "Не требуется";
+  const entries = Object.entries(stage.expected);
+  if (!entries.length) return '<span class="meta">Ожидается поставка</span>';
+  const revisions = values => Object.entries(values).map(([id, sha]) =>
+    `${esc(id)} <code style="overflow-wrap:anywhere">${esc(sha)}</code>`).join(", ") || "—";
+  const state = stage.stopped ? '<span class="problem error">Отправки остановлены</span>' :
+    stage.result === "green" && !stage.reason ? "Подтверждён" : "Ожидается подтверждение";
+  return `${state}${stage.reason ? " · " + esc(stage.reason) : ""}
+    <br>Ожидается · ${revisions(stage.expected)}<br>Ответ · ${revisions(stage.actual)}`;
+}
+
+function repositoriesHtml(rows = [], compatibility, access, step, stage) {
+  if (!rows.length && !compatibility && !access && !stage) return "";
+  const labels = {unknown: "Исход неизвестен", passed: "пройдена", running: "выполняется", failed: "ошибка", pending: "Ожидается",
+    disabled: "Не требуется", confirmed: "Подтверждено", rejected: "Отклонено"};
+  const status = value => esc(labels[value] || value || "Ожидается");
+  const local = rows.some(r => r.main_sha);
+  const delivered = rows.filter(r => r.delivery?.status === "confirmed");
+  const rejected = rows.find(r => r.delivery?.status === "rejected");
+  const sent = [...new Set(delivered.map(r => r.delivery.name || r.repository))];
+  const partial = sent.length && rejected
+    ? `<p>${esc(sent.join(", "))} ${sent.length === 1 ? "отправлен" : "отправлены"}. ${esc(rejected.delivery.name || rejected.repository)} ждёт права на отправку</p>`
+    : "";
+  const deliveryStage = rows.find(r => r.common_stage)?.common_stage;
+  const common = rows.some(r => r.common_check === "green");
+  const statuses = {denied: "Нет права", pending: "Ожидается", confirmed: "Подтверждена", rejected: "Отклонена"};
+  return `<details class="linked"><summary>Репозитории</summary>
+    ${partial}
+    ${access ? `<div class="md">${md(access.text)}</div>` : ""}
+    ${!rows.length && stage ? "<p>Репозитории пока не определены</p>" : ""}
+    ${rows.map((r, index) => {
+      if (r.restored) return `<p><b>${esc(r.repository)}</b> · <code>${esc(r.sha)}</code>
+        <br>Слияние · ${status(r.merge)} · Отправка · ${status(r.push)}</p>`;
+      if (r.check_status) return `<p style="overflow-wrap:anywhere">
+        <b>${esc(r.repository)}</b> · ${esc(r.component)} · ${esc(r.role)}
+        <br>${r.mode === "check" ? "Только проверить" : "Менять"} · ${esc(r.reason)}
+        <br><code>${esc(r.candidate_sha || "")}</code>
+        <br>${esc(step)} · ${esc(r.check_name)}
+        <span class="${r.check_status === "failed" ? "problem error" : ""}">${status(r.check_status)}</span>
+        ${r.report ? `<button type="button" data-report="${index}">Отчёт</button>` : ""}
+        <br>Слияние · ${status(r.merge)} ${r.main_sha ? "Слито в main · " + esc(r.main_sha) + " · Только локально" : ""}
+        <br>Отправка · ${status(r.push)} ${esc(r.destination || "")} → ${esc(r.branch || "main")}
+        <br>Стейдж · ${status(r.stage)} · Дальше — ${esc(r.next_actor)}</p>`;
+      const component = r.component && r.component !== r.repository ? esc(r.component) : "";
+      const check = r.candidate_sha ? `
+        <code title="${esc(r.candidate_sha)}">${esc(r.candidate_sha.slice(0, 7))}</code> · ${esc(r.checked_at)}<br>
+        ${r.admitted ? "Проверка пройдена" : `<span class="problem error">Ошибка проверки · ${esc(r.reason)}</span>`}` : "";
+      if (r.delivery) {
+        const d = r.delivery;
+        if (d.status === "checked") return `<p><b>${esc(r.repository)}</b> Только проверить
+          <br><code style="overflow-wrap:anywhere">${esc(r.main_sha)}</code>
+          <br>Стейдж · ${deliveryStageHtml(r.stage)}</p>`;
+        const head = r.main_sha ? `<br>Слито в main · <code style="overflow-wrap:anywhere">${esc(r.main_sha)}</code>` : "";
+        const reason = d.reason ? ` · <span class="problem error">${esc(d.reason)}</span>` : "";
+        return `<p><b>${esc(r.repository)}</b> ${component} ${check}${head}
+          <br>Отправка · ${esc(d.address)} ${esc(d.remote)}/${esc(d.branch)} · ${esc(statuses[d.status] || "Не начата")}${reason}
+          <br>Стейдж · ${deliveryStageHtml(r.stage)}</p>`;
+      }
+      const result = r.main_sha ? `<br>Слито в main · <code style="overflow-wrap:anywhere">${esc(r.main_sha)}</code>
+        <br>Только локально · Стейдж · Не требуется` : `<br>Дальше — ${esc(r.next_actor)}`;
+      return `<p><b>${esc(r.repository)}</b> ${component} ${check}${result}</p>`;
+    }).join("")}
+    ${deliveryStage ? `<p>Общий стейдж · ${deliveryStageHtml(deliveryStage)}</p>` : ""}
+    ${compatibilityHtml(compatibility)}
+    <button type="button" data-refresh-repositories>Обновить статус</button>
+    ${common && !compatibility ? "<p>Общая проверка · Совместимость подтверждена</p>" :
+      local || deliveryStage ? "" : `<p>Общий стейдж · <span class="meta">${esc(stage || "Ожидается поставка")}</span></p>`}
+  </details>`;
+}
+
+function showDetail(t, col, texts = null) {
+  const d = $("#detail");
+  const full = texts ? { ...t, body: texts.body, linked: texts.linked } : t;
+  const access = texts?.linked?.find(l => l.field === "Репозитории");
+  if (access) full.linked = full.linked.filter(l => l !== access);
+  d.innerHTML = `<button>Закрыть</button><div class="id">${esc(t.id)} · board/tickets/${esc(t.id)}.md</div>
+    <h2>${esc(t.title)}</h2><div class="card detail-card">${cardBody(t, col)}</div>
+    ${nowHtml(t)}${flowDetail(t)}<p><a href="#" class="timeline-link">История переходов: колонки и шаги по времени</a></p>
+    ${problemsOf(t.id).map(p => problemHtml(p)).join("")}
+    ${repositoriesHtml(texts?.repositories, texts?.compatibility, access, t.step, texts?.stage)}
+    ${designHtml(t)}
+    ${planHtml(t)}
+    ${storiesHtml(t)}
+    ${runsHtml(t)}
+    <div class="texts">${texts ? textsHtml(full) : `<p class="id">${t.repository_story ? "Сверяем состояние" : "загружается…"}</p>`}</div>`;
+  $("button", d).onclick = closeDetail;
+  d.querySelectorAll("button[data-report]").forEach(button => button.onclick = () => {
+    const row = texts.repositories[Number(button.dataset.report)];
+    const url = URL.createObjectURL(new Blob([row.report], {type: "text/plain;charset=utf-8"}));
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+  const refresh = $("button[data-refresh-repositories]", d);
+  if (refresh) refresh.onclick = () => loadTexts(t.id, true);
+  const strip = $(".strip", d), link = $(".timeline-link", d);
+  if (strip) strip.onclick = () => showTimeline(t);
+  link.onclick = e => { e.preventDefault(); showTimeline(t); };
+  d.querySelectorAll("a[data-open]").forEach(a => a.onclick = e => {
+    e.preventDefault();
+    const s = state.tickets.find(x => x.id === a.dataset.open);
+    if (s) showDetail(s, state.config.columns.find(c => c.id === s.status));
+  });
+  d.querySelectorAll("button[data-copy]").forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "скопировано"; }
+    catch { b.textContent = "не удалось"; }
+  });
+  d.hidden = false;
+  if (window.mermaid) window.mermaid.run({ nodes: d.querySelectorAll("pre.mermaid") }).catch(() => {});
+  if (!texts) {
+    openId = t.id;
+    openVersion = t.version;
+    loadTexts(t.id, false);
+  }
+}
+
+// Тексты открытой карточки; `keep` — перерисовка той же карточки с той же прокруткой и разделами.
+async function loadTexts(id, keep) {
+  let texts;
+  try {
+    const res = await fetch(`/api/ticket/${encodeURIComponent(id)}`);
+    if (!res.ok) throw new Error(res.status);
+    texts = await res.json();
+  } catch {
+    if (openId === id && !keep) $("#detail .texts").textContent = "не удалось загрузить";
+    return;
+  }
+  const t = state.tickets.find(x => x.id === id);
+  if (openId !== id || !t) return;  // пока грузилось, открыли другую карточку или закрыли
+  const d = $("#detail");
+  const scroll = d.scrollTop;
+  const opened = keep ? new Map([...d.querySelectorAll("details")].map(el => [detailsKey(el), el.open])) : null;
+  openVersion = texts.version;
+  showDetail(t, state.config.columns.find(c => c.id === t.status), texts);
+  if (keep) {
+    d.querySelectorAll("details").forEach(el => { const k = detailsKey(el); if (opened.has(k)) el.open = opened.get(k); });
+    d.scrollTop = scroll;
+  }
+}
+
+// После опроса: у открытой карточки сменился отпечаток текстов — перезагрузить их.
+function refreshOpen() {
+  if (!openId || $("#detail").hidden) return;
+  const t = state.tickets.find(x => x.id === openId);
+  if (t && t.version !== openVersion) { openVersion = t.version; loadTexts(t.id, true); }
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeDetail(); clearSelection(); } });
+// Клик по пустому месту снимает выделение
+document.addEventListener("click", e => { if (selected.size && !e.target.closest(".card, #detail, header, button")) clearSelection(); });
+$("#selection a").addEventListener("click", e => { e.preventDefault(); clearSelection(); });
+$("#epicFilter").addEventListener("change", () => { clearSelection(); render(); });
+$("#problems").addEventListener("click", showProblems);
+$("#holders").addEventListener("click", showHolders);
+load();
+</script>
+</body>
+</html>

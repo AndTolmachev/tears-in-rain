@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "step",
+    "run_id",
+    "result",
+    "report"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "step": {
+      "const": "design-review"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "result": {
+      "const": "ok"
+    },
+    "report": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  }
+}

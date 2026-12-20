@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "oneOf": [
+    {
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "step": {
+          "const": "test-cases-review"
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "result": {
+          "const": "ok"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "verdict": {
+          "const": "accept"
+        }
+      },
+      "required": [
+        "id",
+        "step",
+        "run_id",
+        "result",
+        "files",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "step": {
+          "const": "test-cases-review"
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "result": {
+          "const": "return"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "id",
+        "step",
+        "run_id",
+        "result",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

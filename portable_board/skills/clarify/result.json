@@ -1,0 +1,71 @@
+{
+  "type": "object",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "step",
+        "run_id",
+        "result",
+        "question"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "step": {
+          "const": "clarify"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "result": {
+          "const": "question"
+        },
+        "question": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "step",
+        "run_id",
+        "result",
+        "ui",
+        "requirements"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "step": {
+          "const": "clarify"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "result": {
+          "const": "ok"
+        },
+        "ui": {
+          "type": "boolean"
+        },
+        "requirements": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    }
+  ]
+}

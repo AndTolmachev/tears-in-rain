@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "oneOf": [
+    {
+      "properties": {"result": {"const": "passed"}},
+      "required": ["result"],
+      "additionalProperties": false
+    },
+    {
+      "properties": {"result": {"const": "error"}, "error": {"type": "string"}},
+      "required": ["result", "error"],
+      "additionalProperties": false
+    },
+    {
+      "properties": {
+        "result": {"const": "failed"},
+        "input": {"type": "string"},
+        "test": {"type": "string"},
+        "check": {"type": "string"},
+        "expected": {},
+        "actual": {}
+      },
+      "required": ["result", "input", "test", "check", "expected", "actual"],
+      "additionalProperties": false
+    }
+  ]
+}
